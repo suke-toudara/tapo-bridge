@@ -5,11 +5,11 @@ import yaml
 
 @dataclass
 class Config:
-    rtsp_url: str      = "rtsp://sukesan:kakusan6@192.168.0.3/stream1"
+    rtsp_url: str      = "rtsp://name:pass@192.168.0.3/stream1"
     onvif_host: str    = "192.168.0.3"
     onvif_port: int    = 80
-    onvif_user: str    = "sukesan"
-    onvif_pass: str    = "kakusan6"
+    onvif_user: str    = "name"
+    onvif_pass: str    = "pass"
     mjpeg_quality: int = 80
     mqtt_host: str     = "localhost"
     mqtt_port: int     = 1883
