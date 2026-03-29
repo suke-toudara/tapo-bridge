@@ -1,12 +1,9 @@
-"""
-ONVIF カメラ制御クラス — 絶対座標PTZ移動 & フレームキャプチャ
-"""
+# camera_onvif.py - ONVIFカメラ制御とRTSPキャプチャ
+
 
 import logging
-
 import rtsp
 from onvif import ONVIFCamera
-
 from config.config import Config
 
 log = logging.getLogger(__name__)

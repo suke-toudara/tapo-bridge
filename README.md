@@ -1,4 +1,7 @@
 
+配信画面
+http://0.0.0.0:8000/
+
 ```bash
 # 連続移動（右）
 mosquitto_pub -t camera/cam1/ptz/move -m '{"pan":1.0,"tilt":0.0}'
