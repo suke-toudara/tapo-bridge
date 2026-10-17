@@ -1,0 +1,25 @@
+services:
+  tapo-bridge:
+    build: .
+    container_name: tapo-bridge
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # コンテナ内からは compose のサービス名でブローカーに接続する
+      MQTT_HOST: mosquitto
+    volumes:
+      - ./captures:/app/captures
+    depends_on:
+      - mosquitto
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: tapo-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
