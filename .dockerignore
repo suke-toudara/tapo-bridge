@@ -7,4 +7,3 @@ mosquitto/
 Dockerfile
 docker-compose.yml
 .env
-.env.*

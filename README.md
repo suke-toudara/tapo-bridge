@@ -1,28 +1,35 @@
 # tapo-bridge
 
-Tapo などの ONVIF 対応ネットワークカメラを、ブラウザと MQTT から操作するためのブリッジです。
+Tapo などの ONVIF 対応ネットワークカメラの映像を HTTP で配信し、MQTT から操作するためのブリッジです。
 
-- RTSP 映像を MJPEG に変換してブラウザで配信
+- RTSP 映像を MJPEG に変換して HTTP で配信
 - ONVIF 経由でパン・チルト・ズーム (PTZ) を操作
 - MQTT のトピックで PTZ 操作を受け付け、結果をステータストピックに返す
+
+詳しいドキュメント: https://suke-toudara.github.io/tapo-bridge/
 
 ## 構成
 
 | ファイル | 役割 |
 | --- | --- |
 | `main.py` | エントリポイント。設定を読み込み、Web サーバー (uvicorn, 8000番) を起動 |
-| `app.py` | FastAPI アプリ。配信画面・PTZ API・ストリームのエンドポイント |
+| `app.py` | FastAPI アプリ。MJPEG ストリームとヘルスチェックのエンドポイント |
 | `camera_server.py` | RTSP → MJPEG 変換 (OpenCV) |
 | `camera_onvif.py` | ONVIF による PTZ 制御 |
 | `mqtt_bridge.py` | MQTT トピックを購読して PTZ 操作に変換 |
-| `config/config.py` | `config.yaml` の読み込み |
+| `config/config.py` | `config.yaml` の読み込みと環境変数による上書き |
+| `docs/` | ドキュメント (mdBook)。`main` への push で GitHub Pages に公開 |
 
 ## 設定
 
-`.env.example` をコピーして `.env` を作り、カメラの情報を書き換えます。
+プロジェクト直下に `.env` を作り、カメラの情報を書きます。
 
 ```bash
-cp .env.example .env
+RTSP_URL=rtsp://user:pass@192.168.0.3:554/stream1
+ONVIF_HOST=192.168.0.3
+ONVIF_PORT=2020
+ONVIF_USER=user
+ONVIF_PASS=pass
 ```
 
 | 環境変数 | 説明 | 既定値 |
@@ -43,10 +50,9 @@ cp .env.example .env
 
 ### Docker (推奨)
 
-アプリ本体と MQTT ブローカー (mosquitto) がまとめて起動します。
+アプリ本体と MQTT ブローカー (mosquitto) がまとめて起動します。起動前に `.env` を作成しておいてください。
 
 ```bash
-cp .env.example .env   # 起動前に必ず作成して編集する
 docker compose up -d --build
 docker compose logs -f tapo-bridge
 ```
@@ -67,25 +73,14 @@ uv run --env-file .env python main.py
 
 ## 使い方
 
-### ブラウザ
-
-`http://<ホストIP>:8000/` を開くと、ライブ映像と PTZ 操作ボタンが表示されます。方向ボタンを押している間カメラが動き、離すと止まります。
-
-### HTTP API
+### 映像配信
 
 | メソッド | パス | 説明 |
 | --- | --- | --- |
-| GET | `/` | 配信・操作画面 |
 | GET | `/stream/cam1` | MJPEG ストリーム |
-| POST | `/ptz/move` | 連続移動。本文 `{"pan": 1.0, "tilt": 0.0}` |
-| POST | `/ptz/stop` | 停止 |
-| POST | `/ptz/home` | ホーム位置 (0, 0) へ移動 |
 | GET | `/health` | ヘルスチェック |
 
-```bash
-curl -X POST localhost:8000/ptz/move -H 'Content-Type: application/json' -d '{"pan":1.0,"tilt":0.0}'
-curl -X POST localhost:8000/ptz/stop
-```
+`http://<ホストIP>:8000/stream/cam1` をブラウザで直接開くか、`<img src="http://<ホストIP>:8000/stream/cam1">` のように埋め込むと映像が表示されます。
 
 ### MQTT
 
@@ -97,7 +92,7 @@ curl -X POST localhost:8000/ptz/stop
 | `camera/cam1/ptz/home` | `{}` | ホーム位置へ移動 |
 | `camera/cam1/ptz/zoom` | `{"zoom":1.0}` | ズーム (対応機種のみ) |
 | `camera/cam1/ptz/set_speed` | `{"speed":0.5}` | MQTT 経由の移動速度を変更 |
-| `camera/cam1/capture` | `{"path":"captures/shot.jpg"}` | 静止画を保存 |
+| `camera/cam1/capture` | `{"path":"captures/shot.jpg"}` | 静止画を保存 (現在は未接続のため保存されない) |
 | `camera/cam1/ptz/status` | (購読用) | 各操作の結果 `{"action":"move","result":"ok"}` |
 
 ```bash
@@ -106,7 +101,6 @@ mosquitto_pub -t camera/cam1/ptz/stop -m '{}'
 mosquitto_sub -t camera/cam1/ptz/status
 ```
 
-Docker で起動した場合、`captures/` 以下に保存した画像はホストの `./captures` に残ります。
 
 ## ライセンス
 
