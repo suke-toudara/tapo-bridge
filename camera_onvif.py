@@ -20,6 +20,10 @@ class CameraOnvif:
         self._y_max = 1.0
         self._y_min = -1.0
 
+    @property
+    def connected(self) -> bool:
+        return self._ptz is not None
+
     def connect(self):
         camera = ONVIFCamera(
             self.config.onvif_host,

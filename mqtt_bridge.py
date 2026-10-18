@@ -1,5 +1,5 @@
 """
-MQTT ブリッジ — トピックごとにコールバックを分離してCameraOnvifを制御
+MQTT ブリッジ — トピックごとにコールバックを分離してPtzControllerを制御
 """
 
 import json
@@ -7,6 +7,7 @@ import logging
 import paho.mqtt.client as mqtt
 from camera_onvif import CameraOnvif
 from config.config import Config
+from ptz_controller import PtzController
 
 log = logging.getLogger(__name__)
 
@@ -20,10 +21,10 @@ class MqttBridge:
     capture_topic = "camera/cam1/capture"
     set_speed_topic = "camera/cam1/ptz/set_speed"
 
-    def __init__(self, config: Config, camera: CameraOnvif):
+    def __init__(self, config: Config, camera: CameraOnvif, ptz: PtzController):
         self.config = config
         self.camera = camera
-        self.speed = 0.5
+        self.ptz = ptz
         self.client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
 
     def connect(self):
@@ -64,39 +65,38 @@ class MqttBridge:
         log.info("[move] %s", data)
 
         if data.get("absolute"):
-            self._safe("absolute_move", lambda: self.camera.absolute_move(
+            self._safe("absolute_move", lambda: self.ptz.absolute_move(
                 x=float(data.get("x", 0)),
                 y=float(data.get("y", 0)),
             ))
         else:
-            self._safe("move", lambda: self.camera.continuous_move(
+            self._safe("move", lambda: self.ptz.move(
                 pan=float(data.get("pan", 0)),
                 tilt=float(data.get("tilt", 0)),
                 zoom=float(data.get("zoom", 0)),
-                speed=self.speed,
+                duration=_duration(data),
             ))
 
     def _on_stop(self, client, userdata, msg):
         log.info("[stop]")
-        self._safe("stop", self.camera.stop)
+        self._safe("stop", self.ptz.stop)
 
     def _on_home(self, client, userdata, msg):
         log.info("[home]")
-        self._safe("home", self.camera.home)
+        self._safe("home", self.ptz.home)
 
     def _on_zoom(self, client, userdata, msg):
         data = json.loads(msg.payload.decode())
         log.info("[zoom] %s", data)
-        self._safe("zoom", lambda: self.camera.continuous_move(
-            pan=0, tilt=0,
+        self._safe("zoom", lambda: self.ptz.zoom(
             zoom=float(data.get("zoom", 0)),
-            speed=self.speed,
+            duration=_duration(data),
         ))
 
     def _on_set_speed(self, client, userdata, msg):
         data = json.loads(msg.payload.decode())
-        self.speed = float(data.get("speed", 0.3))
-        log.info("[set_speed] %.2f", self.speed)
+        self.ptz.set_speed(float(data.get("speed", 0.3)))
+        log.info("[set_speed] %.2f", self.ptz.speed)
         self._publish_status("set_speed")
 
     def _on_capture(self, client, userdata, msg):
@@ -104,3 +104,8 @@ class MqttBridge:
         path = data.get("path")
         log.info("[capture] %s", path)
         self._safe("capture", lambda: self.camera.capture(save_path=path))
+
+
+def _duration(data: dict) -> float | None:
+    d = data.get("duration")
+    return float(d) if d else None

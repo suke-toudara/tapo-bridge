@@ -3,9 +3,10 @@
 | メソッド | パス | 説明 |
 | --- | --- | --- |
 | GET | `/stream/cam1` | MJPEG ストリーム (`multipart/x-mixed-replace`) |
-| GET | `/health` | ヘルスチェック。`{"status":"ok"}` を返す |
+| GET | `/health` | ヘルスチェック。`{"status":"ok","ptz":true}` を返す (`ptz` は PTZ が使えるか) |
+| GET | `/docs` | API 画面 (Swagger UI) |
 
-上記以外のパス (`/` を含む) は `404 Not Found` になります。
+PTZ 用のエンドポイント (`/ptz/*`) は「[PTZ 操作 (REST)](rest.md)」を参照してください。`/` にはページがなく `404 Not Found` になります。
 
 ## ブラウザで見る
 

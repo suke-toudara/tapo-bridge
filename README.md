@@ -2,26 +2,27 @@
 
 [![docs](https://github.com/suke-toudara/tapo-bridge/actions/workflows/docs.yml/badge.svg)](https://suke-toudara.github.io/tapo-bridge/)
 
-Tapo などの ONVIF 対応ネットワークカメラの映像を HTTP で配信し、MQTT から操作するためのブリッジです。
+Tapo などの ONVIF 対応ネットワークカメラの映像を HTTP で配信し、REST API や MQTT から操作するためのブリッジです。
 
 - RTSP 映像を MJPEG に変換して HTTP で配信
 - ONVIF 経由でパン・チルト・ズーム (PTZ) を操作
-- MQTT のトピックで PTZ 操作を受け付け、結果をステータストピックに返す
+- PTZ 操作を REST API と MQTT のどちらからでも受け付ける
 
 ## ドキュメント
 
 📖 **[tapo-bridge ドキュメント (mdBook)](https://suke-toudara.github.io/tapo-bridge/)**
 
-設定・起動方法・MQTT トピックの詳細・トラブルシューティングをまとめています。原稿は [`docs/`](docs/) にあり、`main` に push すると GitHub Actions でビルドされて自動公開されます。
+設定・起動方法・REST API と MQTT トピックの詳細・トラブルシューティングをまとめています。原稿は [`docs/`](docs/) にあり、`main` に push すると GitHub Actions でビルドされて自動公開されます。
 
 ## 構成
 
 | ファイル | 役割 |
 | --- | --- |
 | `main.py` | エントリポイント。設定を読み込み、Web サーバー (uvicorn, 8000番) を起動 |
-| `app.py` | FastAPI アプリ。MJPEG ストリームとヘルスチェックのエンドポイント |
+| `app.py` | FastAPI アプリ。MJPEG ストリーム・PTZ の REST API・ヘルスチェック |
 | `camera_server.py` | RTSP → MJPEG 変換 (OpenCV) |
 | `camera_onvif.py` | ONVIF による PTZ 制御 |
+| `ptz_controller.py` | PTZ 操作の共通層 (REST と MQTT の両方から呼ぶ) |
 | `mqtt_bridge.py` | MQTT トピックを購読して PTZ 操作に変換 |
 | `config/config.py` | `config.yaml` の読み込みと環境変数による上書き |
 | `docs/` | ドキュメント (mdBook)。`main` への push で GitHub Pages に公開 |
@@ -84,11 +85,31 @@ uv run --env-file .env python main.py
 | メソッド | パス | 説明 |
 | --- | --- | --- |
 | GET | `/stream/cam1` | MJPEG ストリーム |
-| GET | `/health` | ヘルスチェック |
+| GET | `/health` | ヘルスチェック (`ptz` で PTZ が使えるか分かる) |
 
 `http://<ホストIP>:8000/stream/cam1` をブラウザで直接開くか、`<img src="http://<ホストIP>:8000/stream/cam1">` のように埋め込むと映像が表示されます。
 
-### MQTT
+### PTZ 操作 (REST)
+
+| メソッド | パス | 本文の例 | 説明 |
+| --- | --- | --- | --- |
+| POST | `/ptz/move` | `{"pan":1.0,"tilt":0.0,"duration":1.0}` | 連続移動 (-1.0〜1.0)。`duration` 秒後に自動停止 |
+| POST | `/ptz/absolute` | `{"x":0.5,"y":-1.0}` | 絶対座標へ移動 |
+| POST | `/ptz/stop` | なし | 停止 |
+| POST | `/ptz/home` | なし | ホーム位置へ移動 |
+| POST | `/ptz/zoom` | `{"zoom":1.0,"duration":0.5}` | ズーム (対応機種のみ) |
+| GET / PUT | `/ptz/speed` | `{"speed":0.5}` | 移動速度の取得・変更 |
+
+```bash
+curl -X POST localhost:8000/ptz/move -H 'Content-Type: application/json' -d '{"pan":1.0,"duration":1.0}'
+curl -X POST localhost:8000/ptz/stop
+```
+
+ONVIF に接続できていないときは 503 を返します。`http://<ホストIP>:8000/docs` でブラウザから試せます。
+
+### PTZ 操作 (MQTT)
+
+REST と同じ処理を MQTT からも呼べます。`move` / `zoom` には REST と同じく `duration` を付けられます。
 
 | トピック | ペイロード例 | 説明 |
 | --- | --- | --- |
