@@ -28,21 +28,33 @@ class MqttBridge:
         self.client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
 
     def connect(self):
-        self.client.connect(self.config.mqtt_host, self.config.mqtt_port, keepalive=60)
-        self.client.loop_start()
-        self.client.subscribe(self.ptz_move_topic)
-        self.client.subscribe(self.ptz_stop_topic)
-        self.client.subscribe(self.ptz_home_topic)
-        self.client.subscribe(self.zoom_topic)
-        self.client.subscribe(self.set_speed_topic)
-        self.client.subscribe(self.capture_topic)
+        """バックグラウンドで接続する。失敗・切断時は paho が再接続し、on_connect で購読し直す"""
+        self.client.on_connect = self._on_connect
+        self.client.on_disconnect = self._on_disconnect
+        self.client.on_connect_fail = lambda client, userdata: log.warning(
+            "MQTT接続失敗 (%s:%d)。再試行します", self.config.mqtt_host, self.config.mqtt_port)
         self.client.message_callback_add(self.ptz_move_topic, self._on_move)
         self.client.message_callback_add(self.ptz_stop_topic, self._on_stop)
         self.client.message_callback_add(self.ptz_home_topic, self._on_home)
         self.client.message_callback_add(self.zoom_topic, self._on_zoom)
         self.client.message_callback_add(self.set_speed_topic, self._on_set_speed)
         self.client.message_callback_add(self.capture_topic, self._on_capture)
+        self.client.reconnect_delay_set(min_delay=1, max_delay=60)
+        self.client.connect_async(self.config.mqtt_host, self.config.mqtt_port, keepalive=60)
+        self.client.loop_start()
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties):
+        if reason_code.is_failure:
+            log.warning("MQTT接続失敗: %s", reason_code)
+            return
+        # 再接続のたびに購読し直す (clean session なので購読はブローカーに残らない)
+        for topic in (self.ptz_move_topic, self.ptz_stop_topic, self.ptz_home_topic,
+                      self.zoom_topic, self.set_speed_topic, self.capture_topic):
+            client.subscribe(topic)
         log.info("MQTT接続完了: %s:%d", self.config.mqtt_host, self.config.mqtt_port)
+
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties):
+        log.warning("MQTT切断 (%s)。再接続します", reason_code)
 
     def stop(self):
         self.client.loop_stop()

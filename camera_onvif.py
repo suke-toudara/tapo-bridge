@@ -40,19 +40,22 @@ class CameraOnvif:
           カメラのPTZ設定オプションを取得して、パン・チルトの最大/最小
         """
         media = camera.create_media_service()
-        self._ptz = camera.create_ptz_service()
+        ptz = camera.create_ptz_service()
         profile = media.GetProfiles()[0]
-        self._token = profile.token
 
         # 動作範囲を取得
-        req = self._ptz.create_type("GetConfigurationOptions")
+        req = ptz.create_type("GetConfigurationOptions")
         req.ConfigurationToken = profile.PTZConfiguration.token
-        opts = self._ptz.GetConfigurationOptions(req)
+        opts = ptz.GetConfigurationOptions(req)
         vs = opts.Spaces.ContinuousPanTiltVelocitySpace[0]
         self._x_max = vs.XRange.Max
         self._x_min = vs.XRange.Min
         self._y_max = vs.YRange.Max
         self._y_min = vs.YRange.Min
+
+        # 全部取得できてから接続済みにする (途中で失敗したら未接続のまま)
+        self._token = profile.token
+        self._ptz = ptz
 
         log.info("ONVIF接続成功: token=%s, range=x[%s,%s] y[%s,%s]",
                  self._token, self._x_min, self._x_max, self._y_min, self._y_max)

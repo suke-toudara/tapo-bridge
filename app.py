@@ -2,9 +2,10 @@
 FastAPI アプリケーション定義 — MJPEG 配信と PTZ の REST API
 """
 
+import asyncio
 import logging
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -54,9 +55,9 @@ def create_app(config: Config, camera: CameraOnvif, bridge: MqttBridge, ptz: Ptz
     streamer = MjpegStreamer(config)
 
     @app.get("/stream/cam1")
-    async def stream():
+    async def stream(request: Request):
         return StreamingResponse(
-            streamer.frames(),
+            streamer.frames(request.is_disconnected),
             media_type="multipart/x-mixed-replace; boundary=frame",
         )
 
@@ -106,14 +107,9 @@ def create_app(config: Config, camera: CameraOnvif, bridge: MqttBridge, ptz: Ptz
 
     @app.on_event("startup")
     async def startup():
-        try:
-            camera.connect()
-        except Exception as e:
-            log.warning("ONVIF接続失敗（PTZ無効）: %s", e)
-
-        try:
-            bridge.connect()
-        except Exception as e:
-            log.warning("MQTT接続失敗: %s", e)
+        # 失敗しても PTZ 操作のたびに再接続を試みる
+        await asyncio.get_running_loop().run_in_executor(None, ptz.ensure_connected)
+        # 接続できるまでバックグラウンドで再試行する
+        bridge.connect()
 
     return app

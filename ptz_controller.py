@@ -4,10 +4,13 @@ PTZ 操作の共通層 — MQTT と REST の両方からここを呼ぶ
 
 import logging
 import threading
+import time
 
 from camera_onvif import CameraOnvif
 
 log = logging.getLogger(__name__)
+
+RECONNECT_INTERVAL = 30  # 秒。ONVIF の再接続はこの間隔より頻繁には試さない
 
 
 class PtzUnavailable(Exception):
@@ -20,9 +23,28 @@ class PtzController:
         self.speed = speed
         self._lock = threading.Lock()
         self._stop_timer: threading.Timer | None = None
+        self._connect_lock = threading.Lock()
+        self._last_attempt = 0.0
+
+    def ensure_connected(self) -> bool:
+        """未接続なら ONVIF への接続を試みる。前回の試行から RECONNECT_INTERVAL 秒以内なら試さない"""
+        if self.camera.connected:
+            return True
+        with self._connect_lock:
+            if self.camera.connected:
+                return True
+            if time.monotonic() - self._last_attempt < RECONNECT_INTERVAL:
+                return False
+            self._last_attempt = time.monotonic()
+            try:
+                self.camera.connect()
+                return True
+            except Exception as e:
+                log.warning("ONVIF接続失敗（PTZ無効、%d秒後以降の操作で再試行）: %s", RECONNECT_INTERVAL, e)
+                return False
 
     def _require(self):
-        if not self.camera.connected:
+        if not self.ensure_connected():
             raise PtzUnavailable("ONVIF未接続のためPTZを操作できません")
 
     def _cancel_timer(self):
