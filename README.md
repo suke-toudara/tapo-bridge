@@ -1,12 +1,18 @@
 # tapo-bridge
 
+[![docs](https://github.com/suke-toudara/tapo-bridge/actions/workflows/docs.yml/badge.svg)](https://suke-toudara.github.io/tapo-bridge/)
+
 Tapo などの ONVIF 対応ネットワークカメラの映像を HTTP で配信し、MQTT から操作するためのブリッジです。
 
 - RTSP 映像を MJPEG に変換して HTTP で配信
 - ONVIF 経由でパン・チルト・ズーム (PTZ) を操作
 - MQTT のトピックで PTZ 操作を受け付け、結果をステータストピックに返す
 
-詳しいドキュメント: https://suke-toudara.github.io/tapo-bridge/
+## ドキュメント
+
+📖 **[tapo-bridge ドキュメント (mdBook)](https://suke-toudara.github.io/tapo-bridge/)**
+
+設定・起動方法・MQTT トピックの詳細・トラブルシューティングをまとめています。原稿は [`docs/`](docs/) にあり、`main` に push すると GitHub Actions でビルドされて自動公開されます。
 
 ## 構成
 
