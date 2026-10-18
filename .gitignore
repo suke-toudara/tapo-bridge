@@ -11,3 +11,4 @@ wheels/
 *.yaml
 captures/
 .env
+docs/book/

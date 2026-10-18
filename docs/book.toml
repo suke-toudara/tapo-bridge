@@ -1,0 +1,12 @@
+[book]
+title = "tapo-bridge"
+authors = ["suke-toudara"]
+language = "ja"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+git-repository-url = "https://github.com/suke-toudara/tapo-bridge"
+edit-url-template = "https://github.com/suke-toudara/tapo-bridge/edit/main/docs/{path}"
